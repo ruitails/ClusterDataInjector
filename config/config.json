@@ -1,0 +1,13 @@
+{
+  "mode": "file",
+  "flatten_output": true,
+  "logging": {
+    "level": "INFO"
+  },
+  "file": {
+    "path": "out/MockData.json",
+    "indent": 2,
+    "ensure_dir": true,
+    "incremental": true
+  }
+}

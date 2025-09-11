@@ -1,0 +1,5 @@
+paho-mqtt>=1.6,<2.0
+typing-extensions>=4.7
+pyinstaller>=6.0
+
+

@@ -1,0 +1,27 @@
+{
+  "broker": "4832582fd3b64e5897ede2eb48ef9287.s1.eu.hivemq.cloud",
+  "port": 8883,
+  "topic": "vehicle/parameters",
+  "qos": 0,
+  "retain": false,
+  "client_id": "cluster_data_injector_001",
+  "keepalive": 60,
+  "transport": "tcp",
+  "tls": {
+    "enabled": true,
+    "ca_certs": null,
+    "certfile": null,
+    "keyfile": null,
+    "insecure": false
+  },
+  "last_will": {
+    "topic": null,
+    "payload": null,
+    "qos": 1,
+    "retain": false
+  },
+  "reconnect": {
+    "enabled": true,
+    "max_delay_sec": 60
+  }
+}
