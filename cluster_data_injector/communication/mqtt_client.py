@@ -1,7 +1,13 @@
 """
-MQTT output transport for publishing vehicle data to MQTT brokers.
+MQTT client for ClusterDataInjector.
+
+This module provides MQTT communication functionality including:
+- Connection management
+- Message publishing
+- Status monitoring
+- Secure authentication
 """
-import json
+
 import ssl
 import threading
 import time
@@ -34,10 +40,11 @@ class MQTTConfig:
     tls_insecure: bool = False
 
 
-class MQTTOutput:
-    """MQTT output transport with manual connection control."""
+class MQTTClient:
+    """MQTT client with manual connection control."""
     
     def __init__(self, cfg: MQTTConfig, on_status: Optional[Callable[[str], None]] = None) -> None:
+        """Initialize MQTT client."""
         if mqtt is None:
             raise RuntimeError("paho-mqtt not installed. Install with 'pip install paho-mqtt'.")
 
@@ -46,7 +53,7 @@ class MQTTOutput:
         self._client = None
         self._connected = False
         self._connection_lock = threading.Lock()
-        self._should_connect = False  # Only connect when explicitly requested
+        self._should_connect = False
 
     def connect(self) -> None:
         """Attempt to connect to the MQTT broker."""
