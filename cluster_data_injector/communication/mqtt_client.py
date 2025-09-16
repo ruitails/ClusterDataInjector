@@ -6,24 +6,31 @@ This module provides MQTT communication functionality including:
 - Message publishing
 - Status monitoring
 - Secure authentication
+- uProtocol integration
 """
 
 import ssl
 import threading
 import time
 from dataclasses import dataclass
-from typing import Optional, Callable
+from typing import Optional, Callable, Dict, Any
 
 try:
     import paho.mqtt.client as mqtt
 except ImportError:
     mqtt = None
 
+try:
+    from ..uprotocol import UProtocolMQTTTransport
+    UPROTOCOL_AVAILABLE = True
+except ImportError:
+    UPROTOCOL_AVAILABLE = False
+
 
 @dataclass
 class MQTTConfig:
     """Configuration for MQTT connection."""
-    broker: str = "localhost"
+    broker: str = "test.mosquitto.org"  # Use public test broker by default
     port: int = 1883
     topic: str = "vehicle/parameters"
     qos: int = 1
@@ -38,10 +45,11 @@ class MQTTConfig:
     tls_certfile: Optional[str] = None
     tls_keyfile: Optional[str] = None
     tls_insecure: bool = False
+    use_uprotocol: bool = True  # Enable uProtocol by default
 
 
 class MQTTClient:
-    """MQTT client with manual connection control."""
+    """MQTT client with manual connection control and uProtocol support."""
     
     def __init__(self, cfg: MQTTConfig, on_status: Optional[Callable[[str], None]] = None) -> None:
         """Initialize MQTT client."""
@@ -54,6 +62,23 @@ class MQTTClient:
         self._connected = False
         self._connection_lock = threading.Lock()
         self._should_connect = False
+        
+        # uProtocol integration
+        self._uprotocol_transport = None
+        if cfg.use_uprotocol and UPROTOCOL_AVAILABLE:
+            try:
+                self._uprotocol_transport = UProtocolMQTTTransport(
+                    broker=cfg.broker,
+                    port=cfg.port,
+                    client_id=cfg.client_id,
+                    username=cfg.username,
+                    password=cfg.password,
+                    on_status=on_status
+                )
+            except Exception as e:
+                if on_status:
+                    on_status(f"⚠ uProtocol not available, falling back to standard MQTT: {e}")
+                self._uprotocol_transport = None
 
     def connect(self) -> None:
         """Attempt to connect to the MQTT broker."""
@@ -64,6 +89,15 @@ class MQTTClient:
             self._should_connect = True
             
             try:
+                # Use uProtocol transport if available
+                if self._uprotocol_transport:
+                    self._uprotocol_transport.connect()
+                    self._connected = True
+                    if self._on_status:
+                        self._on_status(f"✓ Connected with uProtocol to {self._cfg.broker}:{self._cfg.port}")
+                    return
+                
+                # Fallback to standard MQTT
                 # Create new client
                 self._client = mqtt.Client(client_id=self._cfg.client_id, transport=self._cfg.transport)
                 
@@ -153,10 +187,32 @@ class MQTTClient:
     def publish(self, payload: str) -> None:
         """Publish a message to the MQTT broker."""
         with self._connection_lock:
-            if not self._connected or not self._client:
+            if not self._connected:
                 raise RuntimeError("Not connected to MQTT broker")
             
             try:
+                # Use uProtocol transport if available
+                if self._uprotocol_transport:
+                    # Parse JSON payload to extract parameters
+                    import json
+                    try:
+                        parameters = json.loads(payload)
+                        self._uprotocol_transport.publish_vehicle_data(
+                            parameters=parameters,
+                            topic=self._cfg.topic
+                        )
+                    except json.JSONDecodeError:
+                        # Fallback to raw string if not JSON
+                        self._uprotocol_transport.publish_vehicle_data(
+                            parameters={"raw_data": payload},
+                            topic=self._cfg.topic
+                        )
+                    return
+                
+                # Fallback to standard MQTT
+                if not self._client:
+                    raise RuntimeError("Not connected to MQTT broker")
+                
                 # Publish the message
                 result = self._client.publish(
                     self._cfg.topic, 
@@ -170,6 +226,29 @@ class MQTTClient:
                     
             except Exception as e:
                 raise RuntimeError(f"MQTT publish error: {e}")
+    
+    def publish_vehicle_data(self, parameters: Dict[str, Any]) -> None:
+        """Publish vehicle data using uProtocol (if available) or standard MQTT."""
+        with self._connection_lock:
+            if not self._connected:
+                raise RuntimeError("Not connected to MQTT broker")
+            
+            try:
+                # Use uProtocol transport if available
+                if self._uprotocol_transport:
+                    self._uprotocol_transport.publish_vehicle_data(
+                        parameters=parameters,
+                        topic=self._cfg.topic
+                    )
+                    return
+                
+                # Fallback to standard MQTT
+                import json
+                payload = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
+                self.publish(payload)
+                    
+            except Exception as e:
+                raise RuntimeError(f"Failed to publish vehicle data: {e}")
 
     def disconnect(self) -> None:
         """Disconnect from the MQTT broker."""
@@ -177,6 +256,16 @@ class MQTTClient:
             self._should_connect = False
             self._connected = False
             
+            # Disconnect uProtocol transport if available
+            if self._uprotocol_transport:
+                try:
+                    self._uprotocol_transport.disconnect()
+                except Exception:
+                    pass
+                finally:
+                    self._uprotocol_transport = None
+            
+            # Disconnect standard MQTT client
             if self._client:
                 try:
                     # Clear all callbacks
@@ -198,4 +287,26 @@ class MQTTClient:
 
     def is_connected(self) -> bool:
         """Check if currently connected to MQTT broker."""
+        if self._uprotocol_transport:
+            return self._uprotocol_transport.is_connected()
         return self._connected and self._client is not None
+    
+    def is_uprotocol_enabled(self) -> bool:
+        """Check if uProtocol is enabled and available."""
+        return self._uprotocol_transport is not None
+    
+    def get_connection_info(self) -> Dict[str, Any]:
+        """Get connection information including uProtocol status."""
+        info = {
+            "broker": self._cfg.broker,
+            "port": self._cfg.port,
+            "client_id": self._cfg.client_id,
+            "connected": self.is_connected(),
+            "uprotocol_enabled": self.is_uprotocol_enabled(),
+            "username": self._cfg.username is not None
+        }
+        
+        if self._uprotocol_transport:
+            info.update(self._uprotocol_transport.get_connection_info())
+        
+        return info

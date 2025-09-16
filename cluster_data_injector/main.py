@@ -9,8 +9,17 @@ import sys
 import os
 from pathlib import Path
 
-from .core import AppController, ConfigManager
-from .ui import MainWindow
+try:
+    from .core import AppController, ConfigManager
+    from .ui import MainWindow
+except ImportError:
+    # Fallback for direct execution
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    
+    from cluster_data_injector.core import AppController, ConfigManager
+    from cluster_data_injector.ui import MainWindow
 
 
 def get_resource_path(relative_path):

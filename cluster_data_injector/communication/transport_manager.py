@@ -128,10 +128,14 @@ class TransportManager:
             self._file_output.publish(file_payload)
         
         if mode in {"mqtt", "both"} and self.is_mqtt_connected():
-            # Use compact JSON for MQTT output
-            mqtt_payload = json.dumps(data, ensure_ascii=False, sort_keys=True)
             try:
-                self._mqtt_client.publish(mqtt_payload)
+                # Use uProtocol-enabled publish method if available
+                if hasattr(self._mqtt_client, 'publish_vehicle_data'):
+                    self._mqtt_client.publish_vehicle_data(data)
+                else:
+                    # Fallback to standard JSON publish
+                    mqtt_payload = json.dumps(data, ensure_ascii=False, sort_keys=True)
+                    self._mqtt_client.publish(mqtt_payload)
             except Exception as e:
                 self._notify(f"MQTT publish failed: {e}")
     

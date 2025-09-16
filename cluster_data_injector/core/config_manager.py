@@ -52,7 +52,7 @@ class ConfigManager:
         except FileNotFoundError:
             # Return default MQTT config if file doesn't exist
             return {
-                "broker": "localhost",
+                "broker": "test.mosquitto.org",
                 "port": 1883,
                 "topic": "vehicle/parameters",
                 "qos": 1,
